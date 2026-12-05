@@ -37,8 +37,13 @@ type rfc5424 struct {
 const (
 	// Type represents the ParserType for this parser
 	Type parsesyslog.ParserType = "rfc5424"
+
 	// MsgType represents the log message type of this parser
 	MsgType parsesyslog.LogMsgType = "RFC3164"
+
+	// maxMessageLen defines the upper message length limit to avoid
+	// excessive memory usage and potential OOM kills
+	maxMessageLen = 1024 * 1024
 )
 
 // init registers the Parser
@@ -78,6 +83,9 @@ func (r *rfc5424) ParseReader(reader io.Reader) (parsesyslog.LogMsg, error) {
 	if err != nil {
 		return logMessage, err
 	}
+	if wantLength > maxMessageLen {
+		return logMessage, parsesyslog.ErrMsgExceedsMaxLength
+	}
 
 	// Parse the log header and structured data
 	if err = r.parseHeader(msgReader, &logMessage); err != nil {
@@ -91,6 +99,9 @@ func (r *rfc5424) ParseReader(reader io.Reader) (parsesyslog.LogMsg, error) {
 	}
 
 	// Consume the rest of the message
+	if wantLength-r.len <= 0 {
+		return logMessage, parsesyslog.ErrPrematureEOF
+	}
 	md := make([]byte, wantLength-r.len)
 	read, err := io.ReadFull(msgReader, md)
 	if err != nil {
@@ -348,7 +359,9 @@ func (r *rfc5424) parseStructuredData(reader *bufio.Reader, logMessage *parsesys
 func (r *rfc5424) checkForBOM(reader *bufio.Reader, lm *parsesyslog.LogMsg) error {
 	bom, err := reader.Peek(3)
 	if err != nil {
-		return err
+		if len(bom) == 0 || (!errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF)) {
+			return err
+		}
 	}
 	if bytes.Equal(bom, []byte{0xEF, 0xBB, 0xBF}) {
 		lm.HasBOM = true

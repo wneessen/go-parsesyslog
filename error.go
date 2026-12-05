@@ -25,4 +25,6 @@ var (
 	ErrInvalidLength = errors.New("log message does not match the provided length value")
 	// ErrInvalidNumber should be used if the number is not valid
 	ErrInvalidNumber = errors.New("invalid number")
+	// ErrMsgExceedsMaxLength should be used if a messages length exceeds the upper limit
+	ErrMsgExceedsMaxLength = errors.New("log message exceeds the maximum message length")
 )
